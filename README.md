@@ -4,7 +4,7 @@ Backend REST API untuk Tea Time POS: Express.js + PostgreSQL (Supabase), verifik
 
 ## Status implementasi
 
-Fondasi aplikasi (Express app factory, konfigurasi environment tervalidasi, structured logging, request ID, rate limit, health check) tersedia pada fase ini. Modul bisnis ditambahkan bertahap sesuai `docs/PRD.md` dan dilacak di README pada commit berikutnya.
+Fondasi aplikasi, schema database lengkap (P0–P1), migration runner, seed demo, dan test migrasi tersedia. Modul bisnis ditambahkan bertahap sesuai `docs/PRD.md`.
 
 ## Menjalankan
 
@@ -17,10 +17,12 @@ npm run dev
 ```
 
 - `npm start` — menjalankan server tanpa watch.
-- `npm run migrate` — menerapkan migration SQL berurutan.
-- `npm run seed:demo` — seed data demo sintetis (bukan data produksi).
+- `npm run migrate` — menerapkan migration SQL berurutan dengan advisory lock.
+- `npm run seed:demo` — seed data demo sintetis berlabel (bukan data produksi).
 - `npm run lint` — ESLint.
-- `npm test` — unit dan integration test.
+- `npm test` — unit dan integration test dengan PostgreSQL embedded.
+
+Panduan database ada di `docs/DATABASE.md`, alur migration/seed di `docs/MIGRATION.md`, dan strategi pengujian di `docs/TESTING.md`.
 
 ## Endpoint
 
