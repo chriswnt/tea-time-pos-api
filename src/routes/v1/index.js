@@ -13,6 +13,7 @@ import { createReportsRouter } from './reports.js';
 import { createInventoryRouter } from './inventory.js';
 import { createPurchasesRouter } from './purchases.js';
 import { createProductionRouter } from './production.js';
+import { createFinanceRouter } from './finance.js';
 
 export function createV1Router({ config, db, verifier, limits }) {
   const router = Router();
@@ -64,6 +65,7 @@ export function createV1Router({ config, db, verifier, limits }) {
   router.use(createInventoryRouter({ db, authenticate, limits }));
   router.use(createPurchasesRouter({ db, authenticate, limits }));
   router.use(createProductionRouter({ db, authenticate, limits }));
+  router.use(createFinanceRouter({ db, authenticate, limits }));
 
   return router;
 }
