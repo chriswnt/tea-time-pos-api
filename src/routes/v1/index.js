@@ -3,6 +3,7 @@ import { asyncHandler } from '../../utils/asyncHandler.js';
 import { ErrorCodes } from '../../errors/codes.js';
 import { createAuthMiddleware } from '../../middlewares/auth.js';
 import { serializeProfile } from '../../serializers/profile.js';
+import { createProductsRouter } from './products.js';
 
 export function createV1Router({ config, db, verifier }) {
   const router = Router();
@@ -43,6 +44,8 @@ export function createV1Router({ config, db, verifier }) {
       }),
     });
   });
+
+  router.use(createProductsRouter({ db, authenticate }));
 
   return router;
 }
