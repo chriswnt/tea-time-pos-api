@@ -1,9 +1,12 @@
 import { Router } from 'express';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 import { ErrorCodes } from '../../errors/codes.js';
+import { createAuthMiddleware } from '../../middlewares/auth.js';
+import { serializeProfile } from '../../serializers/profile.js';
 
-export function createV1Router({ config, db }) {
+export function createV1Router({ config, db, verifier }) {
   const router = Router();
+  const authenticate = createAuthMiddleware({ db, verifier });
 
   router.get(
     '/health',
@@ -31,6 +34,15 @@ export function createV1Router({ config, db }) {
       });
     }),
   );
+
+  router.get('/me', authenticate, (req, res) => {
+    res.json({
+      data: serializeProfile(req.auth.profile, {
+        permissions: req.auth.permissions,
+        email: req.auth.tokenPayload.email,
+      }),
+    });
+  });
 
   return router;
 }
