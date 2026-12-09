@@ -15,3 +15,9 @@ export function roundRupiah(value) {
 export function toDecimalString(value) {
   return new Decimal(value).toFixed(6);
 }
+
+export function decimalString(value) {
+  if (value === null || value === undefined) return null;
+  const formatted = new Decimal(value).toFixed(6).replace(/\.?0+$/, '');
+  return formatted === '' || formatted === '-' ? '0' : formatted;
+}
