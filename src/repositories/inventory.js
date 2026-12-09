@@ -156,6 +156,26 @@ export async function upsertStockBalance(queryable, itemType, itemId, qty) {
   );
 }
 
+export async function incrementStockBalance(queryable, itemType, itemId, qty) {
+  if (itemType === 'INGREDIENT') {
+    await queryable.query(
+      `INSERT INTO stock_balances (ingredient_id, qty_on_hand)
+       VALUES ($1, $2)
+       ON CONFLICT (ingredient_id)
+       DO UPDATE SET qty_on_hand = stock_balances.qty_on_hand + EXCLUDED.qty_on_hand`,
+      [itemId, qty],
+    );
+    return;
+  }
+  await queryable.query(
+    `INSERT INTO stock_balances (product_id, qty_on_hand)
+     VALUES ($1, $2)
+     ON CONFLICT (product_id)
+     DO UPDATE SET qty_on_hand = stock_balances.qty_on_hand + EXCLUDED.qty_on_hand`,
+    [itemId, qty],
+  );
+}
+
 export async function insertStockMovement(queryable, movement) {
   await queryable.query(
     `INSERT INTO stock_movements
