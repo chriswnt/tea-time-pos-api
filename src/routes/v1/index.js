@@ -6,8 +6,9 @@ import { serializeProfile } from '../../serializers/profile.js';
 import { createProductsRouter } from './products.js';
 import { createIngredientsRouter } from './ingredients.js';
 import { createRecipesRouter } from './recipes.js';
+import { createSalesRouter } from './sales.js';
 
-export function createV1Router({ config, db, verifier }) {
+export function createV1Router({ config, db, verifier, limits }) {
   const router = Router();
   const authenticate = createAuthMiddleware({ db, verifier });
 
@@ -50,6 +51,7 @@ export function createV1Router({ config, db, verifier }) {
   router.use(createProductsRouter({ db, authenticate }));
   router.use(createIngredientsRouter({ db, authenticate }));
   router.use(createRecipesRouter({ db, authenticate }));
+  router.use(createSalesRouter({ db, authenticate, limits }));
 
   return router;
 }
