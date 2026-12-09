@@ -7,6 +7,8 @@ import { createProductsRouter } from './products.js';
 import { createIngredientsRouter } from './ingredients.js';
 import { createRecipesRouter } from './recipes.js';
 import { createSalesRouter } from './sales.js';
+import { createSettingsRouter } from './settings.js';
+import { createExpensesRouter } from './expenses.js';
 
 export function createV1Router({ config, db, verifier, limits }) {
   const router = Router();
@@ -52,6 +54,8 @@ export function createV1Router({ config, db, verifier, limits }) {
   router.use(createIngredientsRouter({ db, authenticate }));
   router.use(createRecipesRouter({ db, authenticate }));
   router.use(createSalesRouter({ db, authenticate, limits }));
+  router.use(createSettingsRouter({ db, authenticate }));
+  router.use(createExpensesRouter({ db, authenticate, limits }));
 
   return router;
 }
