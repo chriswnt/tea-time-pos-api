@@ -1,0 +1,2380 @@
+openapi: 3.0.3
+info:
+  title: Tea Time POS API
+  version: 1.0.0
+  description: |
+    REST API backend Tea Time POS. Semua route bisnis berada di prefix `/api/v1`.
+    Backend adalah sumber kebenaran untuk harga, HPP, stok, kas, izin, dan laporan.
+    Endpoint publik hanya health. Autentikasi memakai access token Supabase.
+servers:
+  - url: http://localhost:3000/api/v1
+    description: Local development
+security:
+  - bearerAuth: []
+tags:
+  - name: System
+  - name: Master
+  - name: Costing
+  - name: POS
+  - name: Inventory
+  - name: Purchasing
+  - name: Production
+  - name: Finance
+  - name: Reporting
+  - name: Attachments
+paths:
+  /health:
+    get:
+      tags: [System]
+      summary: Readiness check
+      security: []
+      responses:
+        '200':
+          description: Service and database ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /me:
+    get:
+      tags: [System]
+      summary: Current profile, role and permissions
+      responses:
+        '200':
+          description: Profile
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Profile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /dashboard:
+    get:
+      tags: [Reporting]
+      summary: Role-scoped sales dashboard
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+      responses:
+        '200':
+          description: Dashboard summary, series, payments, top products. Cost fields are omitted for cashiers.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Dashboard'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /products:
+    get:
+      tags: [Master]
+      summary: List products
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string }
+        - name: is_active
+          in: query
+          schema: { type: boolean }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Product list. Cashiers only receive active products and no `active_hpp`.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Product'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Master]
+      summary: Create product (owner)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductCreate'
+      responses:
+        '201':
+          description: Created product
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Product'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /products/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    get:
+      tags: [Master]
+      summary: Product detail
+      responses:
+        '200':
+          description: Product
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Product'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Master]
+      summary: Update whitelisted product fields (owner)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductUpdate'
+      responses:
+        '200':
+          description: Updated product
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Product'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [Master]
+      summary: Safe delete; returns DEACTIVATED when history exists
+      responses:
+        '200':
+          description: Delete action
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DeleteAction'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /ingredients:
+    get:
+      tags: [Master]
+      summary: List ingredients (owner/finance)
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string }
+        - name: type
+          in: query
+          schema: { type: string, enum: [RAW, PACKAGING] }
+        - name: is_active
+          in: query
+          schema: { type: boolean }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Ingredient list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Ingredient'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Master]
+      summary: Create ingredient (owner)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IngredientCreate'
+      responses:
+        '201':
+          description: Created ingredient
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Ingredient'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /ingredients/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    get:
+      tags: [Master]
+      summary: Ingredient detail
+      responses:
+        '200':
+          description: Ingredient
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Ingredient'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Master]
+      summary: Update ingredient (owner)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IngredientUpdate'
+      responses:
+        '200':
+          description: Updated ingredient
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Ingredient'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+    delete:
+      tags: [Master]
+      summary: Safe delete ingredient
+      responses:
+        '200':
+          description: Delete action
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DeleteAction'
+  /products/{id}/recipes:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    get:
+      tags: [Costing]
+      summary: Recipe versions and approved cost
+      responses:
+        '200':
+          description: Recipe list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Recipe'
+                  meta:
+                    type: object
+                    properties:
+                      product_id: { type: string, format: uuid }
+                      active_hpp: { type: integer, nullable: true }
+    post:
+      tags: [Costing]
+      summary: Create recipe draft (owner)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecipeCreate'
+      responses:
+        '201':
+          description: Recipe draft
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Recipe'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /products/{id}/cost-history:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    get:
+      tags: [Costing]
+      summary: Active and historical cost versions
+      responses:
+        '200':
+          description: Cost history
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CostHistory'
+                  meta:
+                    type: object
+                    properties:
+                      product_id: { type: string, format: uuid }
+                      active_hpp: { type: integer, nullable: true }
+  /recipes/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    patch:
+      tags: [Costing]
+      summary: Update recipe draft only
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecipeUpdate'
+      responses:
+        '200':
+          description: Updated draft
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Recipe'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /recipes/{id}/calculate:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    post:
+      tags: [Costing]
+      summary: Preview decimal HPP without changing active cost
+      responses:
+        '200':
+          description: Calculation preview
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RecipeCalculation'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /recipes/{id}/approve:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    post:
+      tags: [Costing]
+      summary: Approve cost version (owner)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecipeApprove'
+      responses:
+        '200':
+          description: Approved recipe and active cost version
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RecipeApproval'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /sales/checkout:
+    post:
+      tags: [POS]
+      summary: Atomic idempotent checkout
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckoutRequest'
+      responses:
+        '201':
+          description: Sale posted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Sale'
+        '200':
+          description: Idempotent replay of the original sale
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Sale'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /sales:
+    get:
+      tags: [POS]
+      summary: Sales history; cashiers are restricted to their own sales
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string }
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - name: status
+          in: query
+          schema: { type: string, enum: [POSTED, VOID] }
+        - name: payment_method
+          in: query
+          schema: { type: string, enum: [CASH, QRIS, TRANSFER] }
+        - name: cashier_id
+          in: query
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Sales list. Cost fields only for owner/finance.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SaleSummary'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+  /sales/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    get:
+      tags: [POS]
+      summary: Receipt/detail with role-safe projection
+      responses:
+        '200':
+          description: Sale detail
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Sale'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /sales/{id}/void:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    post:
+      tags: [POS]
+      summary: Owner void with refund and stock reversal
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VoidRequest'
+      responses:
+        '200':
+          description: Voided sale (repeated calls are safe)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Sale'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /expenses:
+    get:
+      tags: [Finance]
+      summary: Expense list (owner/finance)
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string }
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - name: status
+          in: query
+          schema: { type: string, enum: [DRAFT, POSTED, REVERSED] }
+        - name: category_id
+          in: query
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Expense list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Expense'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+    post:
+      tags: [Finance]
+      summary: Create draft expense
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExpenseCreate'
+      responses:
+        '201':
+          description: Draft expense
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Expense'
+  /expenses/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    get:
+      tags: [Finance]
+      summary: Expense detail
+      responses:
+        '200':
+          description: Expense
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Expense'
+    patch:
+      tags: [Finance]
+      summary: Update draft expense
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExpenseUpdate'
+      responses:
+        '200':
+          description: Updated expense
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Expense'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [Finance]
+      summary: Delete draft expense only
+      responses:
+        '200':
+          description: Delete action
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DeleteAction'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /expenses/{id}/post:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    post:
+      tags: [Finance]
+      summary: Post draft expense
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Posted expense
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Expense'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /expenses/{id}/reverse:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    post:
+      tags: [Finance]
+      summary: Reverse posted expense
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExpenseReverse'
+      responses:
+        '200':
+          description: Reversed expense
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Expense'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /expense-categories:
+    get:
+      tags: [Finance]
+      summary: Expense categories
+      parameters:
+        - name: is_active
+          in: query
+          schema: { type: boolean }
+      responses:
+        '200':
+          description: Category list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ExpenseCategory'
+  /inventory:
+    get:
+      tags: [Inventory]
+      summary: Balances and availability; cashiers receive product availability only
+      parameters:
+        - name: type
+          in: query
+          schema: { type: string, enum: [INGREDIENT, PRODUCT] }
+        - name: q
+          in: query
+          schema: { type: string }
+        - name: low_stock
+          in: query
+          schema: { type: boolean }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Inventory list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/InventoryItem'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+  /inventory/movements:
+    get:
+      tags: [Inventory]
+      summary: Immutable ledger
+      parameters:
+        - name: item_type
+          in: query
+          schema: { type: string, enum: [INGREDIENT, PRODUCT] }
+        - name: item_id
+          in: query
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - name: type
+          in: query
+          schema:
+            type: string
+            enum: [OPENING, PURCHASE_RECEIPT, PRODUCTION_INPUT, PRODUCTION_OUTPUT, SALE, RETURN, DAMAGE, ADJUSTMENT]
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Movement list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StockMovement'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+  /inventory/adjustments:
+    post:
+      tags: [Inventory]
+      summary: Owner stock adjustment with optimistic expectation
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InventoryAdjustment'
+      responses:
+        '200':
+          description: Movement and resulting balance
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      movement:
+                        $ref: '#/components/schemas/StockMovement'
+                      balance:
+                        type: object
+                        properties:
+                          item_type: { type: string }
+                          item_id: { type: string, format: uuid }
+                          qty_on_hand: { type: number }
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /purchases:
+    get:
+      tags: [Purchasing]
+      summary: Purchase list
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string }
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - name: receipt_status
+          in: query
+          schema: { type: string, enum: [DRAFT, PENDING, RECEIVED, CANCELLED] }
+        - name: payment_status
+          in: query
+          schema: { type: string, enum: [UNPAID, PAID, PARTIAL] }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Purchase list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PurchaseSummary'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+    post:
+      tags: [Purchasing]
+      summary: Create purchase draft
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurchaseCreate'
+      responses:
+        '201':
+          description: Draft purchase
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Purchase'
+  /purchases/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    get:
+      tags: [Purchasing]
+      summary: Purchase detail
+      responses:
+        '200':
+          description: Purchase with items and payments
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Purchase'
+    patch:
+      tags: [Purchasing]
+      summary: Update draft purchase
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurchaseUpdate'
+      responses:
+        '200':
+          description: Updated purchase
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Purchase'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /purchases/{id}/receive:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    post:
+      tags: [Purchasing]
+      summary: Receive goods (full receipt MVP)
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                date: { type: string, format: date }
+                notes: { type: string, nullable: true }
+      responses:
+        '200':
+          description: Received purchase
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Purchase'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /purchases/{id}/payments:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    post:
+      tags: [Purchasing]
+      summary: Pay purchase in full
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [account_id, amount, date]
+              properties:
+                account_id: { type: string, format: uuid }
+                amount: { type: integer, format: int64 }
+                date: { type: string, format: date }
+                reference: { type: string, nullable: true }
+      responses:
+        '200':
+          description: Paid purchase
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Purchase'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /production:
+    get:
+      tags: [Production]
+      summary: Production batch list (owner)
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - name: status
+          in: query
+          schema: { type: string, enum: [DRAFT, POSTED] }
+        - name: product_id
+          in: query
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Batch list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ProductionSummary'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+    post:
+      tags: [Production]
+      summary: Create draft batch; items are derived from the approved recipe when omitted
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductionCreate'
+      responses:
+        '201':
+          description: Draft batch
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ProductionBatch'
+  /production/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    get:
+      tags: [Production]
+      summary: Batch detail
+      responses:
+        '200':
+          description: Batch
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ProductionBatch'
+    patch:
+      tags: [Production]
+      summary: Update draft batch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductionUpdate'
+      responses:
+        '200':
+          description: Updated batch
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ProductionBatch'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /production/{id}/post:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    post:
+      tags: [Production]
+      summary: Post batch (actual materials, finished goods)
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Posted batch
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ProductionBatch'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /members:
+    get:
+      tags: [Finance]
+      summary: Member list
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string }
+        - name: is_active
+          in: query
+          schema: { type: boolean }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Members
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Member'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+    post:
+      tags: [Finance]
+      summary: Create member
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name: { type: string }
+                is_active: { type: boolean }
+      responses:
+        '201':
+          description: Member
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Member'
+  /capital:
+    get:
+      tags: [Finance]
+      summary: Capital contribution list
+      parameters:
+        - name: member_id
+          in: query
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - name: allocation_period
+          in: query
+          schema: { type: string, example: '2026-12' }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Contributions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CapitalContribution'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+    post:
+      tags: [Finance]
+      summary: Post capital contribution (not revenue)
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [member_id, amount, contribution_date, allocation_period, account_id]
+              properties:
+                member_id: { type: string, format: uuid }
+                amount: { type: integer, format: int64 }
+                contribution_date: { type: string, format: date }
+                allocation_period: { type: string, example: '2026-12' }
+                account_id: { type: string, format: uuid }
+                notes: { type: string, nullable: true }
+      responses:
+        '201':
+          description: Posted contribution
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CapitalContribution'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /cash/accounts:
+    get:
+      tags: [Finance]
+      summary: Cash accounts and configuration status
+      parameters:
+        - name: is_active
+          in: query
+          schema: { type: boolean }
+      responses:
+        '200':
+          description: Accounts
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CashAccount'
+  /cash/movements:
+    get:
+      tags: [Finance]
+      summary: Cash ledger
+      parameters:
+        - name: account_id
+          in: query
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - name: source_type
+          in: query
+          schema: { type: string }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Movements
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CashMovement'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+  /settings:
+    get:
+      tags: [System]
+      summary: Role-safe settings
+      responses:
+        '200':
+          description: Settings. Cashier/finance receive a safe subset.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Settings'
+    patch:
+      tags: [System]
+      summary: Update settings (owner)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SettingsUpdate'
+      responses:
+        '200':
+          description: Updated settings
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Settings'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /reports/sales:
+    get:
+      tags: [Reporting]
+      summary: Event-based sales report
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - name: payment_method
+          in: query
+          schema: { type: string, enum: [CASH, QRIS, TRANSFER] }
+      responses:
+        '200':
+          description: Sales aggregate. Void reversals are negative events on the void date.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SalesReport'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /reports/profit-loss:
+    get:
+      tags: [Reporting]
+      summary: Simple profit and loss
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+      responses:
+        '200':
+          description: Profit and loss
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ProfitLoss'
+  /reports/cash-flow:
+    get:
+      tags: [Reporting]
+      summary: Cash flow from the ledger
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - name: account_id
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Cash flow. Values are null with UNCONFIGURED status when no opening is confirmed.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CashFlowReport'
+  /reports/capital:
+    get:
+      tags: [Reporting]
+      summary: Capital report
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - name: member_id
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Capital aggregates
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CapitalReport'
+  /reports/export:
+    get:
+      tags: [Reporting]
+      summary: CSV export with the same scope and filters as JSON reports
+      parameters:
+        - name: format
+          in: query
+          required: true
+          schema: { type: string, enum: [csv] }
+        - name: report
+          in: query
+          required: true
+          schema: { type: string, enum: [sales, profit-loss, cash-flow, capital] }
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - name: payment_method
+          in: query
+          schema: { type: string, enum: [CASH, QRIS, TRANSFER] }
+        - name: account_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: member_id
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: CSV file
+          content:
+            text/csv:
+              schema:
+                type: string
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /attachments:
+    post:
+      tags: [Attachments]
+      summary: Upload private attachment (JPEG/PNG/PDF, max 5 MB by default)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, owner_entity, owner_id]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                owner_entity:
+                  type: string
+                  enum: [EXPENSE, PURCHASE, PRODUCTION, CAPITAL_CONTRIBUTION, SALE]
+                owner_id:
+                  type: string
+                  format: uuid
+      responses:
+        '201':
+          description: Attachment metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Attachment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+  /attachments/{id}/url:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    get:
+      tags: [Attachments]
+      summary: Short-lived signed URL (5 minutes)
+      responses:
+        '200':
+          description: Signed URL
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      url: { type: string }
+                      expires_in: { type: integer, example: 300 }
+                      owner_entity: { type: string }
+                      owner_id: { type: string, format: uuid }
+                      mime_type: { type: string }
+                      size_bytes: { type: integer, format: int64 }
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    IdPath:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    From:
+      name: from
+      in: query
+      schema: { type: string, format: date }
+    To:
+      name: to
+      in: query
+      schema: { type: string, format: date }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: Missing/invalid token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: Insufficient role or inactive account
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Resource not found or not visible
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Conflict:
+      description: Business conflict
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unprocessable:
+      description: Invalid business operation
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    PayloadTooLarge:
+      description: Request or file too large
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ServiceUnavailable:
+      description: Dependency unavailable or not configured
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            details:
+              type: array
+              items:
+                type: object
+    PaginationMeta:
+      type: object
+      properties:
+        page: { type: integer }
+        limit: { type: integer }
+        total: { type: integer }
+    DeleteAction:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        action: { type: string, enum: [DELETED, DEACTIVATED] }
+    Health:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            status: { type: string }
+            database: { type: string }
+            timezone: { type: string }
+            timestamp: { type: string, format: date-time }
+    Profile:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: string, nullable: true }
+        role: { type: string, enum: [OWNER, CASHIER, FINANCE] }
+        permissions:
+          type: array
+          items: { type: string }
+        active: { type: boolean }
+    Product:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        sku: { type: string, nullable: true }
+        selling_price: { type: integer, format: int64 }
+        size_ml: { type: integer, nullable: true }
+        image_url: { type: string, nullable: true }
+        description: { type: string, nullable: true }
+        is_active: { type: boolean }
+        inventory_enabled: { type: boolean }
+        availability:
+          type: object
+          properties:
+            tracked: { type: boolean }
+            configured: { type: boolean }
+            qty_on_hand: { type: number, nullable: true }
+            available: { type: boolean, nullable: true }
+        active_hpp:
+          type: integer
+          nullable: true
+          description: Present only for owner/finance.
+    ProductCreate:
+      type: object
+      additionalProperties: false
+      required: [name, selling_price]
+      properties:
+        name: { type: string }
+        sku: { type: string, nullable: true }
+        selling_price: { type: integer, format: int64, minimum: 1 }
+        size_ml: { type: integer, nullable: true }
+        description: { type: string, nullable: true }
+        image_url: { type: string, nullable: true }
+        is_active: { type: boolean }
+        inventory_enabled: { type: boolean }
+    ProductUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string }
+        sku: { type: string, nullable: true }
+        selling_price: { type: integer, format: int64 }
+        size_ml: { type: integer, nullable: true }
+        description: { type: string, nullable: true }
+        image_url: { type: string, nullable: true }
+        is_active: { type: boolean }
+        inventory_enabled: { type: boolean }
+    Ingredient:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        type: { type: string, enum: [RAW, PACKAGING] }
+        base_unit: { type: string, enum: [g, ml, pcs] }
+        purchase_price: { type: integer, format: int64 }
+        package_qty: { type: string }
+        package_unit: { type: string }
+        conversion_factor: { type: string, nullable: true }
+        unit_cost: { type: string }
+        low_stock_threshold: { type: string, nullable: true }
+        is_free: { type: boolean }
+        is_active: { type: boolean }
+        cost_status: { type: string, enum: [CALCULATED, FREE] }
+    IngredientCreate:
+      type: object
+      additionalProperties: false
+      required: [name, type, base_unit, purchase_price, package_qty, package_unit]
+      properties:
+        name: { type: string }
+        type: { type: string, enum: [RAW, PACKAGING] }
+        base_unit: { type: string, enum: [g, ml, pcs] }
+        purchase_price: { type: integer, format: int64, minimum: 0 }
+        package_qty: { oneOf: [{ type: number }, { type: string }] }
+        package_unit: { type: string }
+        conversion_factor: { oneOf: [{ type: number }, { type: string }], nullable: true }
+        low_stock_threshold: { oneOf: [{ type: number }, { type: string }], nullable: true }
+        is_free: { type: boolean }
+        is_active: { type: boolean }
+    IngredientUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string }
+        type: { type: string, enum: [RAW, PACKAGING] }
+        base_unit: { type: string, enum: [g, ml, pcs] }
+        purchase_price: { type: integer, format: int64 }
+        package_qty: { oneOf: [{ type: number }, { type: string }] }
+        package_unit: { type: string }
+        conversion_factor: { oneOf: [{ type: number }, { type: string }], nullable: true }
+        low_stock_threshold: { oneOf: [{ type: number }, { type: string }], nullable: true }
+        is_free: { type: boolean }
+        is_active: { type: boolean }
+    RecipeItem:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        ingredient_id: { type: string, format: uuid }
+        ingredient_name: { type: string }
+        qty: { type: string }
+        unit: { type: string }
+        approved_unit_cost: { type: string, nullable: true }
+        approved_line_cost: { type: string, nullable: true }
+    Recipe:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        product_id: { type: string, format: uuid }
+        version: { type: integer }
+        status: { type: string, enum: [DRAFT, APPROVED, SUPERSEDED] }
+        yield_qty: { type: string }
+        revision: { type: integer }
+        notes: { type: string, nullable: true }
+        approved_at: { type: string, format: date-time, nullable: true }
+        approved_by:
+          type: object
+          nullable: true
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+        created_at: { type: string, format: date-time }
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecipeItem'
+    RecipeCreate:
+      type: object
+      additionalProperties: false
+      required: [yield_qty, items]
+      properties:
+        yield_qty: { oneOf: [{ type: number }, { type: string }] }
+        notes: { type: string, nullable: true }
+        items:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            required: [ingredient_id, qty, unit]
+            properties:
+              ingredient_id: { type: string, format: uuid }
+              qty: { oneOf: [{ type: number }, { type: string }] }
+              unit: { type: string }
+    RecipeUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        yield_qty: { oneOf: [{ type: number }, { type: string }] }
+        notes: { type: string, nullable: true }
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [ingredient_id, qty, unit]
+            properties:
+              ingredient_id: { type: string, format: uuid }
+              qty: { oneOf: [{ type: number }, { type: string }] }
+              unit: { type: string }
+    RecipeCalculation:
+      type: object
+      properties:
+        recipe_id: { type: string, format: uuid }
+        revision: { type: integer }
+        yield_qty: { type: string }
+        lines:
+          type: array
+          items:
+            type: object
+            properties:
+              ingredient_id: { type: string, format: uuid }
+              ingredient_name: { type: string }
+              qty: { type: string }
+              unit: { type: string }
+              unit_cost: { type: string }
+              line_cost: { type: string }
+        total_cost: { type: string }
+        proposed_hpp: { type: integer }
+        currency: { type: string }
+        rounding: { type: string }
+        issues:
+          type: array
+          items: { type: object }
+        can_approve: { type: boolean }
+        calculation_fingerprint: { type: string }
+    RecipeApprove:
+      type: object
+      additionalProperties: false
+      required: [expected_revision]
+      properties:
+        expected_revision: { type: integer }
+        proposed_hpp: { type: integer }
+        expected_fingerprint: { type: string }
+        reason: { type: string }
+    RecipeApproval:
+      type: object
+      properties:
+        recipe:
+          $ref: '#/components/schemas/Recipe'
+        active_hpp: { type: integer }
+        cost_version_id: { type: string, format: uuid }
+    CostHistory:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        product_id: { type: string, format: uuid }
+        recipe_id: { type: string, format: uuid, nullable: true }
+        unit_cost: { type: integer }
+        status: { type: string, enum: [ACTIVE, SUPERSEDED] }
+        source_type: { type: string, enum: [RECIPE, LEGACY, MANUAL] }
+        reason: { type: string, nullable: true }
+        effective_at: { type: string, format: date-time }
+    CheckoutRequest:
+      type: object
+      additionalProperties: false
+      required: [items, ktm, payment_method, expected_total]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            required: [product_id, qty]
+            properties:
+              product_id: { type: string, format: uuid }
+              qty: { type: integer, minimum: 1, maximum: 1000 }
+        ktm: { type: boolean }
+        payment_method: { type: string, enum: [CASH, QRIS, TRANSFER] }
+        amount_received: { type: integer, format: int64, minimum: 0 }
+        payment_confirmed: { type: boolean }
+        expected_total: { type: integer, format: int64, minimum: 0 }
+    SaleItem:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        product_id: { type: string, format: uuid }
+        product_name: { type: string }
+        qty: { type: integer }
+        unit_price: { type: integer, format: int64 }
+        discount: { type: integer, format: int64 }
+        line_total: { type: integer, format: int64 }
+        unit_cost: { type: integer, nullable: true }
+        cost_version_id: { type: string, format: uuid, nullable: true }
+    Sale:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        invoice_no: { type: string }
+        business_date: { type: string, format: date }
+        occurred_at: { type: string, format: date-time }
+        cashier:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+        status: { type: string, enum: [POSTED, VOID] }
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SaleItem'
+        subtotal: { type: integer, format: int64 }
+        discount_total: { type: integer, format: int64 }
+        total: { type: integer, format: int64 }
+        payment_method: { type: string, enum: [CASH, QRIS, TRANSFER] }
+        amount_received: { type: integer, format: int64, nullable: true }
+        change: { type: integer, format: int64, nullable: true }
+        ktm: { type: boolean }
+        total_hpp: { type: integer, nullable: true }
+        gross_profit: { type: integer, nullable: true }
+        void:
+          type: object
+          nullable: true
+          properties:
+            id: { type: string, format: uuid }
+            reason: { type: string }
+            refund_amount: { type: integer }
+            return_details:
+              type: array
+              items: { type: object }
+            reversed_at: { type: string, format: date-time }
+            business_date: { type: string, format: date }
+    SaleSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        invoice_no: { type: string }
+        business_date: { type: string, format: date }
+        occurred_at: { type: string, format: date-time }
+        cashier:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+        status: { type: string, enum: [POSTED, VOID] }
+        item_count: { type: integer }
+        qty_total: { type: integer }
+        subtotal: { type: integer }
+        discount_total: { type: integer }
+        total: { type: integer }
+        payment_method: { type: string }
+        ktm: { type: boolean }
+        total_hpp: { type: integer, nullable: true }
+        gross_profit: { type: integer, nullable: true }
+    VoidRequest:
+      type: object
+      additionalProperties: false
+      required: [reason, refund_confirmed]
+      properties:
+        reason: { type: string }
+        refund_confirmed: { type: boolean }
+        refund_account_id: { type: string, format: uuid }
+        return_items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [sale_item_id, qty_good_returned]
+            properties:
+              sale_item_id: { type: string, format: uuid }
+              qty_good_returned: { type: integer, minimum: 0 }
+    ExpenseCategory:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        accounting_type: { type: string, enum: [OPERATING, INVENTORY, ASSET, OTHER] }
+        is_active: { type: boolean }
+    Expense:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        category_id: { type: string, format: uuid }
+        category_name: { type: string }
+        category_accounting_type: { type: string }
+        description: { type: string }
+        amount: { type: integer, format: int64 }
+        date: { type: string, format: date }
+        account_id: { type: string, format: uuid, nullable: true }
+        status: { type: string, enum: [DRAFT, POSTED, REVERSED] }
+        notes: { type: string, nullable: true }
+        posted_at: { type: string, format: date-time, nullable: true }
+        reversed_at: { type: string, format: date-time, nullable: true }
+        reversal_date: { type: string, format: date, nullable: true }
+        reversal_reason: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+    ExpenseCreate:
+      type: object
+      additionalProperties: false
+      required: [category_id, description, amount, date]
+      properties:
+        category_id: { type: string, format: uuid }
+        description: { type: string }
+        amount: { type: integer, format: int64, minimum: 1 }
+        date: { type: string, format: date }
+        account_id: { type: string, format: uuid, nullable: true }
+        notes: { type: string, nullable: true }
+    ExpenseUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        category_id: { type: string, format: uuid }
+        description: { type: string }
+        amount: { type: integer, format: int64 }
+        date: { type: string, format: date }
+        account_id: { type: string, format: uuid, nullable: true }
+        notes: { type: string, nullable: true }
+    ExpenseReverse:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: { type: string }
+        date: { type: string, format: date }
+        confirmation: { type: boolean }
+    Settings:
+      type: object
+      properties:
+        brand_name: { type: string }
+        brand_address: { type: string, nullable: true }
+        brand_phone: { type: string, nullable: true }
+        ktm_discount_per_unit: { type: integer }
+        ktm_enabled: { type: boolean }
+        timezone: { type: string }
+        inventory_mode: { type: string, enum: [DISABLED, ENABLED] }
+        payment_methods:
+          type: array
+          items: { type: string, enum: [CASH, QRIS, TRANSFER] }
+        receipt_footer: { type: string, nullable: true }
+        costing_method: { type: string, enum: [STANDARD, ACTUAL] }
+        revision: { type: integer }
+        updated_at: { type: string, format: date-time }
+    SettingsUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        brand_name: { type: string }
+        brand_address: { type: string, nullable: true }
+        brand_phone: { type: string, nullable: true }
+        ktm_discount_per_unit: { type: integer }
+        ktm_enabled: { type: boolean }
+        timezone: { type: string }
+        inventory_mode: { type: string, enum: [DISABLED, ENABLED] }
+        costing_method: { type: string, enum: [STANDARD, ACTUAL] }
+        payment_methods:
+          type: array
+          items: { type: string, enum: [CASH, QRIS, TRANSFER] }
+        receipt_footer: { type: string, nullable: true }
+        expected_revision: { type: integer }
+    InventoryItem:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        item_type: { type: string, enum: [INGREDIENT, PRODUCT] }
+        name: { type: string }
+        unit: { type: string }
+        qty_on_hand: { type: number, nullable: true }
+        tracking_status: { type: string, enum: [TRACKED, UNTRACKED, DISABLED, UNCONFIGURED] }
+        availability: { type: boolean, nullable: true }
+        low_stock: { type: boolean, nullable: true }
+        low_stock_threshold: { type: string, nullable: true }
+        is_active: { type: boolean }
+    StockMovement:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        item_type: { type: string, enum: [INGREDIENT, PRODUCT] }
+        item_id: { type: string, format: uuid }
+        item_name: { type: string }
+        qty_delta: { type: string }
+        type: { type: string }
+        source_type: { type: string }
+        source_id: { type: string, format: uuid, nullable: true }
+        event_at: { type: string, format: date-time }
+        reason: { type: string, nullable: true }
+        actor:
+          type: object
+          nullable: true
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+    InventoryAdjustment:
+      type: object
+      additionalProperties: false
+      required: [item_type, item_id, actual_qty, reason]
+      properties:
+        item_type: { type: string, enum: [INGREDIENT, PRODUCT] }
+        item_id: { type: string, format: uuid }
+        actual_qty: { oneOf: [{ type: number }, { type: string }] }
+        expected_qty: { oneOf: [{ type: number }, { type: string }] }
+        reason: { type: string }
+    PurchaseItem:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        ingredient_id: { type: string, format: uuid }
+        ingredient_name: { type: string }
+        qty: { type: string }
+        unit: { type: string }
+        qty_base: { type: string }
+        unit_price: { type: integer }
+        line_total: { type: integer }
+    PurchasePayment:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        amount: { type: integer }
+        date: { type: string, format: date }
+        account_id: { type: string, format: uuid, nullable: true }
+        reference: { type: string, nullable: true }
+        status: { type: string, enum: [PAID, REVERSED] }
+    Purchase:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: string }
+        supplier: { type: string }
+        purchase_date: { type: string, format: date }
+        total: { type: integer }
+        receipt_status: { type: string, enum: [DRAFT, PENDING, RECEIVED, CANCELLED] }
+        payment_status: { type: string, enum: [UNPAID, PAID, PARTIAL] }
+        notes: { type: string, nullable: true }
+        received_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PurchaseItem'
+        payments:
+          type: array
+          items:
+            $ref: '#/components/schemas/PurchasePayment'
+    PurchaseSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: string }
+        supplier: { type: string }
+        purchase_date: { type: string, format: date }
+        total: { type: integer }
+        receipt_status: { type: string }
+        payment_status: { type: string }
+        item_count: { type: integer }
+        created_at: { type: string, format: date-time }
+    PurchaseCreate:
+      type: object
+      additionalProperties: false
+      required: [supplier, date, items]
+      properties:
+        supplier: { type: string }
+        date: { type: string, format: date }
+        notes: { type: string, nullable: true }
+        items:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            required: [ingredient_id, qty, unit, unit_price]
+            properties:
+              ingredient_id: { type: string, format: uuid }
+              qty: { oneOf: [{ type: number }, { type: string }] }
+              unit: { type: string }
+              unit_price: { type: integer, minimum: 0 }
+    PurchaseUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        supplier: { type: string }
+        date: { type: string, format: date }
+        notes: { type: string, nullable: true }
+        items:
+          type: array
+          items:
+            type: object
+    ProductionItem:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        ingredient_id: { type: string, format: uuid }
+        ingredient_name: { type: string }
+        qty_used: { type: string }
+        unit: { type: string }
+        cost_snapshot: { type: string }
+    ProductionBatch:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        batch_no: { type: string }
+        product_id: { type: string, format: uuid }
+        product_name: { type: string }
+        recipe_id: { type: string, format: uuid }
+        recipe_version: { type: integer }
+        target_qty: { type: integer }
+        qty_good: { type: integer }
+        qty_waste: { type: integer }
+        total_cost: { type: string, nullable: true }
+        status: { type: string, enum: [DRAFT, POSTED] }
+        notes: { type: string, nullable: true }
+        produced_at: { type: string, format: date-time }
+        business_date: { type: string, format: date }
+        posted_at: { type: string, format: date-time, nullable: true }
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProductionItem'
+    ProductionSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        batch_no: { type: string }
+        product_name: { type: string }
+        recipe_version: { type: integer }
+        target_qty: { type: integer }
+        qty_good: { type: integer }
+        qty_waste: { type: integer }
+        total_cost: { type: string, nullable: true }
+        status: { type: string }
+        produced_at: { type: string, format: date-time }
+        business_date: { type: string, format: date }
+        item_count: { type: integer }
+    ProductionCreate:
+      type: object
+      additionalProperties: false
+      required: [product_id, recipe_id, target_qty]
+      properties:
+        product_id: { type: string, format: uuid }
+        recipe_id: { type: string, format: uuid }
+        target_qty: { type: integer }
+        qty_good: { type: integer }
+        qty_waste: { type: integer }
+        produced_at: { type: string, format: date-time }
+        notes: { type: string, nullable: true }
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [ingredient_id, qty_used, unit]
+            properties:
+              ingredient_id: { type: string, format: uuid }
+              qty_used: { oneOf: [{ type: number }, { type: string }] }
+              unit: { type: string }
+    ProductionUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        target_qty: { type: integer }
+        qty_good: { type: integer }
+        qty_waste: { type: integer }
+        produced_at: { type: string, format: date-time }
+        notes: { type: string, nullable: true }
+        items:
+          type: array
+          items:
+            type: object
+    Member:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        active: { type: boolean }
+        created_at: { type: string, format: date-time, nullable: true }
+    CapitalContribution:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        member_id: { type: string, format: uuid }
+        member_name: { type: string }
+        amount: { type: integer }
+        contribution_date: { type: string, format: date }
+        allocation_period: { type: string }
+        account_id: { type: string, format: uuid }
+        status: { type: string, enum: [POSTED, REVERSED] }
+        notes: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+    CashAccount:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        type: { type: string, enum: [CASH, BANK, QRIS_PENDING] }
+        is_active: { type: boolean }
+        opening_confirmed: { type: boolean }
+        configuration_status: { type: string, enum: [CONFIGURED, UNCONFIGURED] }
+    CashMovement:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        account_id: { type: string, format: uuid }
+        account_name: { type: string }
+        account_type: { type: string }
+        amount_signed: { type: integer }
+        business_date: { type: string, format: date }
+        source_type: { type: string }
+        source_id: { type: string, format: uuid, nullable: true }
+        status: { type: string }
+        reversal_of: { type: string, format: uuid, nullable: true }
+        description: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+    Attachment:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        owner_entity: { type: string }
+        owner_id: { type: string, format: uuid }
+        mime_type: { type: string }
+        size_bytes: { type: integer }
+        created_at: { type: string, format: date-time }
+    SalesSummary:
+      type: object
+      properties:
+        posted_count: { type: integer }
+        void_count: { type: integer }
+        transaction_count: { type: integer }
+        quantity_sold: { type: integer }
+        gross_sales: { type: integer }
+        discount_total: { type: integer }
+        net_sales: { type: integer }
+        total_hpp: { type: integer, nullable: true }
+        gross_profit: { type: integer, nullable: true }
+    SalesReport:
+      type: object
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        timezone: { type: string }
+        currency: { type: string }
+        scope: { type: string }
+        costing_method: { type: string }
+        reversal_policy: { type: string }
+        summary:
+          $ref: '#/components/schemas/SalesSummary'
+        series:
+          type: array
+          items:
+            type: object
+            properties:
+              date: { type: string, format: date }
+              net_sales: { type: integer }
+              transaction_count: { type: integer }
+        payment_breakdown:
+          type: array
+          items:
+            type: object
+            properties:
+              payment_method: { type: string }
+              amount: { type: integer }
+        products:
+          type: array
+          items:
+            type: object
+            properties:
+              product_id: { type: string, format: uuid }
+              name: { type: string }
+              qty: { type: integer }
+              net_sales: { type: integer }
+    ProfitLoss:
+      type: object
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        timezone: { type: string }
+        net_sales: { type: integer }
+        cost_of_goods: { type: integer, nullable: true }
+        gross_profit: { type: integer, nullable: true }
+        operating_expenses: { type: integer }
+        other_income: { type: integer }
+        other_expenses: { type: integer }
+        net_profit: { type: integer, nullable: true }
+        scope: { type: string }
+        costing_method: { type: string }
+    CashFlowReport:
+      type: object
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        timezone: { type: string }
+        scope: { type: string }
+        configuration_status: { type: string, enum: [CONFIGURED, UNCONFIGURED] }
+        opening_balance: { type: integer, nullable: true }
+        inflow: { type: integer, nullable: true }
+        outflow: { type: integer, nullable: true }
+        closing_balance: { type: integer, nullable: true }
+        breakdown:
+          type: array
+          items:
+            type: object
+            properties:
+              account_id: { type: string, format: uuid }
+              name: { type: string }
+              type: { type: string }
+              opening_balance: { type: integer }
+              inflow: { type: integer }
+              outflow: { type: integer }
+              closing_balance: { type: integer }
+    CapitalReport:
+      type: object
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        timezone: { type: string }
+        scope: { type: string }
+        total_contributions: { type: integer }
+        by_member:
+          type: array
+          items:
+            type: object
+            properties:
+              member_id: { type: string, format: uuid }
+              member_name: { type: string }
+              total_contributions: { type: integer }
+              contribution_count: { type: integer }
+    Dashboard:
+      type: object
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        timezone: { type: string }
+        scope: { type: string }
+        role_scope: { type: string, enum: [ALL, OWN] }
+        summary:
+          $ref: '#/components/schemas/SalesSummary'
+        series:
+          type: array
+          items: { type: object }
+        payment_breakdown:
+          type: array
+          items: { type: object }
+        top_products:
+          type: array
+          items: { type: object }
+        expenses:
+          type: object
+          nullable: true
+          properties:
+            operating_expenses: { type: integer }
+            other_expenses: { type: integer }
+            scope: { type: string }
+        alerts:
+          type: object
+          properties:
+            inventory_mode: { type: string }
+            low_stock_count: { type: integer, nullable: true }

@@ -46,6 +46,24 @@ SEED_OWNER_ID=<uuid> SEED_CASHIER_ID=<uuid> SEED_FINANCE_ID=<uuid> npm run seed:
 
 Never commit real auth passwords, service-role keys, or the original financial workbooks.
 
+## Private storage
+
+1. Create a private Supabase Storage bucket named by `STORAGE_BUCKET` (default `attachments`).
+2. Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` for server-side upload/signed URL. The service-role key is not used for normal database access and never reaches the client.
+3. Allowlist JPEG/PNG/PDF, validate file signatures server-side, and keep the default 5 MB limit (`MAX_UPLOAD_BYTES`).
+4. Signed URL TTL is 5 minutes. Storage paths are random and are not returned to clients.
+5. If the DB insert fails after upload, the service removes the orphan object best-effort.
+
+## Import dry run
+
+```bash
+node scripts/import-dry-run.js --file path/to/sales.csv
+```
+
+The dry-run parser validates date, invoice, SKU, quantity, unit price and discount, then prints row/invoice/bottle/total summaries. It opens no database connection and writes nothing. Required CSV columns: `date,invoice_no,sku,qty,unit_price`; optional: `discount`. See `database/imports/README.md`.
+
+Live import remains disabled pending owner approval of cutoff, opening stock, cash opening, HPP policy, and payment status.
+
 ## Importing the spreadsheets
 
 The migration plan in `docs/PRD.md` section 19 is staged, not automatic:
