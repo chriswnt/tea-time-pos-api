@@ -174,3 +174,157 @@ export async function listSaleItems(queryable, saleId) {
   );
   return result.rows;
 }
+
+export async function listSales(
+  queryable,
+  { q, from, to, status, paymentMethod, cashierId, page, limit, includeCost },
+) {
+  const params = [];
+  const conditions = [];
+
+  if (cashierId) {
+    params.push(cashierId);
+    conditions.push(`s.cashier_id = $${params.length}`);
+  }
+  if (q) {
+    params.push(`%${q}%`);
+    conditions.push(`s.invoice_no ILIKE $${params.length}`);
+  }
+  if (from) {
+    params.push(from);
+    conditions.push(`s.business_date >= $${params.length}::date`);
+  }
+  if (to) {
+    params.push(to);
+    conditions.push(`s.business_date <= $${params.length}::date`);
+  }
+  if (status) {
+    params.push(status);
+    conditions.push(`s.status = $${params.length}`);
+  }
+  if (paymentMethod) {
+    params.push(paymentMethod);
+    conditions.push(`s.payment_method = $${params.length}`);
+  }
+
+  const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+  const countResult = await queryable.query(
+    `SELECT count(*)::bigint AS total FROM sales s ${where}`,
+    params,
+  );
+
+  const costSelect = includeCost
+    ? `,
+       (SELECT sum(si.qty * si.unit_cost) FROM sale_items si WHERE si.sale_id = s.id) AS total_hpp_raw,
+       (SELECT count(*)::int FROM sale_items si WHERE si.sale_id = s.id AND si.unit_cost IS NULL) AS missing_cost_count`
+    : '';
+
+  const dataParams = [...params, limit, (page - 1) * limit];
+  const result = await queryable.query(
+    `SELECT s.id, s.invoice_no,
+            to_char(s.business_date, 'YYYY-MM-DD') AS business_date,
+            s.occurred_at, s.status, s.subtotal, s.discount_total, s.total,
+            s.payment_method, s.amount_received, s.change_amount, s.ktm,
+            s.cashier_id, p.name AS cashier_name,
+            (SELECT count(*)::int FROM sale_items si WHERE si.sale_id = s.id) AS item_count,
+            (SELECT COALESCE(sum(si.qty), 0)::int FROM sale_items si WHERE si.sale_id = s.id) AS qty_total
+            ${costSelect}
+     FROM sales s
+     JOIN profiles p ON p.id = s.cashier_id
+     ${where}
+     ORDER BY s.occurred_at DESC, s.id DESC
+     LIMIT $${dataParams.length - 1} OFFSET $${dataParams.length}`,
+    dataParams,
+  );
+
+  return { rows: result.rows, total: Number(countResult.rows[0]?.total ?? 0) };
+}
+
+export async function lockSaleRow(queryable, id) {
+  const result = await queryable.query('SELECT * FROM sales WHERE id = $1 FOR UPDATE', [id]);
+  return result.rows[0] ?? null;
+}
+
+export async function markSaleVoid(queryable, id) {
+  const result = await queryable.query(
+    `UPDATE sales SET status = 'VOID' WHERE id = $1 AND status = 'POSTED' RETURNING id`,
+    [id],
+  );
+  return result.rows[0] ?? null;
+}
+
+export async function getSaleVoidRow(queryable, saleId) {
+  const result = await queryable.query(
+    `SELECT id, sale_id, actor_id, reason, return_details, refund_amount,
+            refund_account_id, reversed_at,
+            to_char(business_date, 'YYYY-MM-DD') AS business_date
+     FROM sale_voids
+     WHERE sale_id = $1`,
+    [saleId],
+  );
+  return result.rows[0] ?? null;
+}
+
+export async function insertSaleVoid(queryable, voidRecord) {
+  await queryable.query(
+    `INSERT INTO sale_voids
+       (id, sale_id, actor_id, reason, return_details, refund_amount,
+        refund_account_id, business_date)
+     VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8)`,
+    [
+      voidRecord.id,
+      voidRecord.sale_id,
+      voidRecord.actor_id,
+      voidRecord.reason,
+      JSON.stringify(voidRecord.return_details ?? []),
+      voidRecord.refund_amount,
+      voidRecord.refund_account_id ?? null,
+      voidRecord.business_date,
+    ],
+  );
+}
+
+export async function listSaleItemsWithProduct(queryable, saleId) {
+  const result = await queryable.query(
+    `SELECT si.id, si.product_id, si.product_name_snapshot, si.qty,
+            si.unit_price, si.discount, si.line_total,
+            p.inventory_enabled
+     FROM sale_items si
+     JOIN products p ON p.id = si.product_id
+     WHERE si.sale_id = $1
+     ORDER BY si.id ASC`,
+    [saleId],
+  );
+  return result.rows;
+}
+
+export async function incrementStockBalance(queryable, productId, qty) {
+  const result = await queryable.query(
+    `UPDATE stock_balances
+     SET qty_on_hand = qty_on_hand + $2
+     WHERE product_id = $1
+     RETURNING qty_on_hand`,
+    [productId, qty],
+  );
+  return result.rows[0] ?? null;
+}
+
+export async function findOriginalSaleCashMovement(queryable, saleId) {
+  const result = await queryable.query(
+    `SELECT id, account_id, amount_signed, business_date
+     FROM cash_movements
+     WHERE source_type = 'SALE' AND source_id = $1
+     ORDER BY created_at ASC
+     LIMIT 1`,
+    [saleId],
+  );
+  return result.rows[0] ?? null;
+}
+
+export async function findCashAccountById(queryable, id) {
+  const result = await queryable.query(
+    'SELECT id, name, type, active, opening_confirmed FROM cash_accounts WHERE id = $1',
+    [id],
+  );
+  return result.rows[0] ?? null;
+}

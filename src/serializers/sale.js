@@ -68,3 +68,56 @@ export function serializeSale(sale, items, { includeCost = false } = {}) {
 
   return dto;
 }
+
+export function serializeSaleListRow(row, { includeCost = false } = {}) {
+  const dto = {
+    id: row.id,
+    invoice_no: row.invoice_no,
+    business_date: row.business_date,
+    occurred_at: isoTimestamp(row.occurred_at),
+    cashier: { id: row.cashier_id, name: row.cashier_name },
+    status: row.status,
+    item_count: Number(row.item_count ?? 0),
+    qty_total: Number(row.qty_total ?? 0),
+    subtotal: toSafeRupiah(row.subtotal),
+    discount_total: toSafeRupiah(row.discount_total),
+    total: toSafeRupiah(row.total),
+    payment_method: row.payment_method,
+    ktm: row.ktm,
+  };
+
+  if (includeCost) {
+    const missing = Number(row.missing_cost_count ?? 0);
+    if (missing > 0 || row.total_hpp_raw === null || row.total_hpp_raw === undefined) {
+      dto.total_hpp = null;
+      dto.gross_profit = null;
+    } else {
+      dto.total_hpp = roundRupiah(row.total_hpp_raw);
+      dto.gross_profit = dto.total - dto.total_hpp;
+    }
+  }
+
+  return dto;
+}
+
+export function serializeSaleVoid(row) {
+  if (!row) return null;
+  let returnDetails = row.return_details;
+  if (typeof returnDetails === 'string') {
+    try {
+      returnDetails = JSON.parse(returnDetails);
+    } catch {
+      returnDetails = [];
+    }
+  }
+  return {
+    id: row.id,
+    sale_id: row.sale_id,
+    reason: row.reason,
+    return_details: Array.isArray(returnDetails) ? returnDetails : [],
+    refund_amount: toSafeRupiah(row.refund_amount ?? 0),
+    refund_account_id: row.refund_account_id ?? null,
+    reversed_at: isoTimestamp(row.reversed_at),
+    business_date: row.business_date,
+  };
+}
