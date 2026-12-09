@@ -1,0 +1,22 @@
+# Dependencies and build output
+node_modules/
+coverage/
+dist/
+tmp/
+*.log
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+
+# Tooling state
+.commandcode/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Test and runtime artifacts
+test-results/
+*.tsbuildinfo
