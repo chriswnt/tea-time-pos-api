@@ -14,8 +14,9 @@ import { createInventoryRouter } from './inventory.js';
 import { createPurchasesRouter } from './purchases.js';
 import { createProductionRouter } from './production.js';
 import { createFinanceRouter } from './finance.js';
+import { createAttachmentsRouter } from './attachments.js';
 
-export function createV1Router({ config, db, verifier, limits }) {
+export function createV1Router({ config, db, verifier, limits, storage }) {
   const router = Router();
   const authenticate = createAuthMiddleware({ db, verifier });
 
@@ -66,6 +67,9 @@ export function createV1Router({ config, db, verifier, limits }) {
   router.use(createPurchasesRouter({ db, authenticate, limits }));
   router.use(createProductionRouter({ db, authenticate, limits }));
   router.use(createFinanceRouter({ db, authenticate, limits }));
+  router.use(
+    createAttachmentsRouter({ db, authenticate, storage, config }),
+  );
 
   return router;
 }

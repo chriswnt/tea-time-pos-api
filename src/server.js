@@ -2,13 +2,15 @@ import { loadConfig } from './config/env.js';
 import { createLogger } from './config/logger.js';
 import { createDb } from './config/db.js';
 import { createSupabaseVerifier } from './auth/verifier.js';
+import { createSupabaseStorage } from './storage/supabaseStorage.js';
 import { createApp } from './app.js';
 
 const config = loadConfig();
 const logger = createLogger(config);
 const db = createDb({ ...config, logger });
 const verifier = createSupabaseVerifier(config);
-const app = createApp({ config, db, verifier, logger });
+const storage = createSupabaseStorage(config);
+const app = createApp({ config, db, verifier, storage, logger });
 
 const server = app.listen(config.port, () => {
   logger.info({ port: config.port, env: config.nodeEnv }, 'Tea Time POS API listening');

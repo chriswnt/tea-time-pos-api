@@ -69,6 +69,11 @@ export function createErrorHandler() {
         knownError = new AppError(400, ErrorCodes.INVALID_JSON, 'Body JSON tidak valid');
       } else if (knownError?.type === 'entity.too.large') {
         knownError = new AppError(413, ErrorCodes.PAYLOAD_TOO_LARGE, 'Ukuran permintaan terlalu besar');
+      } else if (knownError?.name === 'MulterError') {
+        knownError =
+          knownError.code === 'LIMIT_FILE_SIZE'
+            ? new AppError(413, ErrorCodes.PAYLOAD_TOO_LARGE, 'Ukuran file terlalu besar')
+            : new AppError(400, ErrorCodes.INVALID_REQUEST, 'Upload file tidak valid');
       } else {
         knownError = mapDatabaseError(knownError);
       }

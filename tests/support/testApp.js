@@ -12,7 +12,7 @@ export const DEMO_USERS = Object.freeze({
   finance: { id: DEMO_IDS.finance, email: 'finance.demo@teatime.local', role: 'FINANCE' },
 });
 
-export async function createTestContext({ seed = true } = {}) {
+export async function createTestContext({ seed = true, storage = null } = {}) {
   const { pg, db } = await createTestDb();
   await runMigrations(db);
   if (seed) {
@@ -36,7 +36,7 @@ export async function createTestContext({ seed = true } = {}) {
     },
   };
 
-  const app = createApp({ config, db, verifier, logger });
+  const app = createApp({ config, db, verifier, logger, storage });
 
   function issueToken(user, overrides = {}) {
     const profile = typeof user === 'string' ? { id: user, email: `${user}@test.local` } : user;
