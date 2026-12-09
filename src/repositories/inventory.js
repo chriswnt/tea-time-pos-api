@@ -176,6 +176,18 @@ export async function incrementStockBalance(queryable, itemType, itemId, qty) {
   );
 }
 
+export async function decreaseStockBalance(queryable, itemType, itemId, qty) {
+  const column = itemType === 'INGREDIENT' ? 'ingredient_id' : 'product_id';
+  const result = await queryable.query(
+    `UPDATE stock_balances
+     SET qty_on_hand = qty_on_hand - $2
+     WHERE ${column} = $1 AND qty_on_hand >= $2
+     RETURNING qty_on_hand`,
+    [itemId, qty],
+  );
+  return result.rows[0] ?? null;
+}
+
 export async function insertStockMovement(queryable, movement) {
   await queryable.query(
     `INSERT INTO stock_movements
