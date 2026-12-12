@@ -1,3 +1,4 @@
+import { createUsersRouter } from './users.js';
 import { Router } from 'express';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 import { ErrorCodes } from '../../errors/codes.js';
@@ -56,6 +57,7 @@ export function createV1Router({ config, db, verifier, limits, storage }) {
     });
   });
 
+  router.use(createUsersRouter({ db, authenticate, limits }));
   router.use(createProductsRouter({ db, authenticate }));
   router.use(createIngredientsRouter({ db, authenticate }));
   router.use(createRecipesRouter({ db, authenticate }));
