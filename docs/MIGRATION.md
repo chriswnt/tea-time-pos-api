@@ -46,6 +46,33 @@ SEED_OWNER_ID=<uuid> SEED_CASHIER_ID=<uuid> SEED_FINANCE_ID=<uuid> npm run seed:
 
 Never commit real auth passwords, service-role keys, or the original financial workbooks.
 
+## Real master data seed
+
+`npm run seed:auth` creates (or reuses) three Supabase Auth users and upserts the matching profiles:
+
+- `owner@teatime.local` / `kasir@teatime.local` / `finance@teatime.local`
+- password from `SEED_PASSWORD`, default `teatime123` for development only
+- override emails with `SEED_OWNER_EMAIL`, `SEED_CASHIER_EMAIL`, `SEED_FINANCE_EMAIL`
+
+`npm run seed:base` then inserts the non-demo master data: three products, seven ingredients, three cash accounts, and active legacy cost versions (Original 7.189, Camomile 8.092, Valerian 7.000). Stock and cash openings stay unconfirmed.
+
+## Historical sales import
+
+`Mesin Kasir.xlsx` is imported as a sales ledger only:
+
+```bash
+npm run import:sales -- --file "C:\path\Mesin Kasir.xlsx"            # dry run
+npm run import:sales -- --file "C:\path\Mesin Kasir.xlsx" --confirm  # write
+```
+
+Rules:
+
+- Dry run parses the workbook, validates every row, and reconciles against the approved baseline (46 transactions, 69 bottles, Rp1.196.000 net, Rp10.000 discount, Rp547.512 HPP, QRIS Rp896.000 + cash Rp300.000).
+- The importer aborts without writing if any row or aggregate differs.
+- `--confirm` writes `import_batches`, `import_rows`, `sales`, and `sale_items` in one transaction. It intentionally does not create `cash_movements` or `stock_movements`.
+- New invoice numbers use `TT-YYYYMMDD-XXXX`; the original invoice, date, and row hash are stored in `sales.legacy_ref` with a unique index for idempotency.
+- Workbook files in `database/imports/` are gitignored. Never commit the original financial workbooks.
+
 ## Private storage
 
 1. Create a private Supabase Storage bucket named by `STORAGE_BUCKET` (default `attachments`).

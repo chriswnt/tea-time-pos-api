@@ -19,7 +19,7 @@ describe('migration runner and demo seed', () => {
     const firstRun = await runMigrations(db);
     expect(firstRun.applied).toEqual([]);
     const rows = await db.query('SELECT version FROM schema_migrations ORDER BY version');
-    expect(rows.rows.map((row) => row.version)).toHaveLength(6);
+    expect(rows.rows.map((row) => row.version)).toHaveLength(7);
   });
 
   it('seeds labeled demo data without enabling stock or cash', async () => {

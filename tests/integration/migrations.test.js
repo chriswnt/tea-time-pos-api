@@ -27,6 +27,7 @@ describe('database migrations', () => {
       '004_inventory.sql',
       '005_finance.sql',
       '006_guards.sql',
+      '007_import_sales.sql',
     ]);
   });
 

@@ -12,6 +12,10 @@
     "start": "node src/server.js",
     "migrate": "node scripts/migrate.js",
     "seed:demo": "node scripts/seed-demo.js",
+    "seed:auth": "node scripts/seed-auth-users.js",
+    "seed:base": "node scripts/seed-base.js",
+    "seed:initial": "node scripts/seed-auth-users.js && node scripts/seed-base.js",
+    "import:sales": "node scripts/import-sales.js",
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -41,6 +45,7 @@
     "eslint": "^10.16.0",
     "globals": "^17.15.0",
     "supertest": "^7.3.2",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "xlsx": "^0.18.5"
   }
 }

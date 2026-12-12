@@ -19,7 +19,7 @@ Fondasi P0 dan modul P1 utama sudah diimplementasikan dan diuji otomatis:
 - Member, capital contribution, buku kas.
 - Attachment privat (JPEG/PNG/PDF) dengan validasi signature dan signed URL 5 menit.
 
-Total 131 test otomatis di 19 file (unit, integration PostgreSQL embedded, dan contract OpenAPI). Lihat `docs/TESTING.md`.
+Total 139 test otomatis di 21 file (unit, integration PostgreSQL embedded, dan contract OpenAPI). Lihat `docs/TESTING.md`.
 
 ## Stack
 
@@ -43,6 +43,10 @@ Script tersedia:
 | `npm start` | Server production |
 | `npm run migrate` | Migration SQL dengan advisory lock dan tracking `schema_migrations` |
 | `npm run seed:demo` | Seed data demo sintetis berlabel |
+| `npm run seed:auth` | Buat 3 auth user Supabase + profil owner/kasir/finance |
+| `npm run seed:base` | Seed master data asli (3 produk, 7 bahan, 3 akun kas) |
+| `npm run seed:initial` | `seed:auth` lalu `seed:base` |
+| `npm run import:sales -- --file <xlsx>` | Dry run import penjualan; tambah `--confirm` untuk menulis |
 | `npm run lint` | ESLint |
 | `npm test` | Unit + integration + contract tests |
 | `npm run check:secrets` | Scan file tracked untuk secret umum |
@@ -117,6 +121,20 @@ Pada Supabase, `profiles.id` memiliki FK ke `auth.users`. Buat auth user terlebi
 ```bash
 SEED_OWNER_ID=<uuid> SEED_CASHIER_ID=<uuid> SEED_FINANCE_ID=<uuid> npm run seed:demo
 ```
+
+## Data bisnis asli dan riwayat penjualan
+
+Untuk database operasional, gunakan seed non-demo:
+
+```bash
+npm run migrate
+npm run seed:auth      # owner@teatime.local, kasir@teatime.local, finance@teatime.local
+npm run seed:base      # 3 produk, 7 bahan, 3 akun kas, HPP master kasir historis
+npm run import:sales -- --file "path/Mesin Kasir.xlsx"            # dry run
+npm run import:sales -- --file "path/Mesin Kasir.xlsx" --confirm  # tulis
+```
+
+`seed:auth` memakai `SUPABASE_SERVICE_ROLE_KEY` dan password `SEED_PASSWORD` (default development). Import hanya menulis `sales` + `sale_items`, tanpa mutasi kas/stok, dan wajib lolos rekonsiliasi baseline 46 transaksi, 69 botol, Rp1.196.000, HPP Rp547.512. Workbook asli tidak di-commit; `database/imports/*.xlsx` diabaikan Git.
 
 ## Testing
 

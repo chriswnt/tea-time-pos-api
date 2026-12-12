@@ -12,7 +12,7 @@ npm run check:secrets
 
 The integration suite uses `@electric-sql/pglite`, an in-process PostgreSQL build, so migrations, constraints, transactions, and routes are exercised without Docker or a local database. Each test file owns an isolated database; nothing touches production. Supabase Auth and Storage are replaced with injectable test doubles. `tests/contract/openapi.test.js` validates `docs/openapi.yaml` with Swagger Parser.
 
-Current status: **131 tests passing** across 19 test files (unit, integration, contract).
+Current status: **139 tests passing** across 21 test files (unit, integration, contract).
 
 ## Coverage
 

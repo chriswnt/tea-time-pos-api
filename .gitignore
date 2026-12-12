@@ -20,3 +20,8 @@ Thumbs.db
 # Test and runtime artifacts
 test-results/
 *.tsbuildinfo
+
+# Private import data (never commit financial workbooks)
+database/imports/*.xlsx
+database/imports/*.xls
+database/imports/*.csv
