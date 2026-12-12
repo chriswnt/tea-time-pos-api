@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import tls from 'node:tls';
 import pg from 'pg';
 import { AppError } from '../errors/AppError.js';
 
@@ -22,6 +24,10 @@ function buildPoolOptions(config) {
 
   if (config.databaseSsl) {
     options.ssl = { rejectUnauthorized: config.databaseSslVerify !== false };
+    if (options.ssl.rejectUnauthorized) {
+      const supabaseCa = readFileSync(new URL('../../certs/prod-ca-2021.crt', import.meta.url), 'utf8');
+      options.ssl.ca = [...(tls.getCACertificates?.('default') ?? tls.rootCertificates), supabaseCa];
+    }
   }
 
   return options;
